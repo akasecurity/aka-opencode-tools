@@ -83,7 +83,7 @@ A copy keeps the content of a file byte for byte, not exact permissions such as 
 - What OpenCode writes with its own file tools, a shell startup file included.
 - Secrets in what you type or attach, in instruction files such as `AGENTS.md`, or in files that OpenCode writes.
 - On OpenCode 1.x: a secret in the error message of an MCP tool. On 2.x it is removed.
-- Output that is too large or too deeply nested to check. It is passed on as it is.
+- Output that is too deeply nested to check. It is passed on as it is.
 - What the model sends to tools that other plugins add, unless they come from an MCP server. Their results are cleaned.
 - Secrets of a kind it does not know, and commands that hide what they do. It is a guardrail, not a sandbox. OpenCode's
   own permission rules can ask before a command runs.

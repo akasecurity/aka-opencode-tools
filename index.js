@@ -43,17 +43,17 @@ function notesOn(id) {
 }
 
 // `input`: what the model wrote for the call. A value that is in it is no news to the model.
-const redact = (value, input) => broken ? value : core.redactValue(value, undefined, { note: true, input }).value;
+const redact = (value, input) => broken ? value : core.redactValue(value, undefined, { note: true, input, maxChars: Infinity }).value;
 const hasText = (part) => part?.type === "text" || part?.type === "resource_link" || typeof part?.resource?.text === "string";
 
 // The cleaned fields of a result. No marker may say that the value was removed from it when a part was not checked:
-// an image, another file, or a text that is too large.
+// an image, another file, or a value that is nested too deeply.
 function cleanResult(result, keys, input) {
   if (broken) return {};
   const pass = (note) => {
     let found = false, unchecked = !!result.attachments?.length;
     const one = (value) => {
-      const r = core.redactValue(value, undefined, { note, input });
+      const r = core.redactValue(value, undefined, { note, input, maxChars: Infinity });
       if (r.count) found = true;
       if (r.truncatedScan) unchecked = true;
       return r.value;
