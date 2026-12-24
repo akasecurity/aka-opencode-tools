@@ -158,7 +158,7 @@ for (const version of ["1.x", "2.x"]) {
     const out = await oc.after(tool, `user=x\ntoken=${TOKEN}\nlast line`);
     const all = JSON.stringify(out);
     assert.ok(!all.includes(TOKEN));
-    assert.match(all, /user=x\\n[^"]*REDACTED[^"]*\\nlast line/);
+    assert.match(all, /user=x\\ntoken=\[REDACTED[^"]*\\nlast line/);
     if (tool === "shell") assert.equal(out.metadata.exit, 0);
   });
 

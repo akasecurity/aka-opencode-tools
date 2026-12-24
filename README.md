@@ -1,6 +1,6 @@
 # aka-opencode-tools
 
-Guards for [OpenCode](https://opencode.ai). Not released yet.
+Guards for [OpenCode](https://opencode.ai).
 
 The AKA tool kits are siblings of each other, one for each coding agent. The others are for
 [Claude Code](https://github.com/akasecurity/aka-claude-tools),
@@ -78,8 +78,8 @@ A copy keeps the content of a file byte for byte, not exact permissions such as 
 - A download that is run in another way than through a pipe into a shell: `bash -c "$(curl …)"`, `bash <(curl …)`,
   `curl … | python3`, or a file that is saved first and run then.
 - A key or token in a command with another program, such as `ssh`, `gh`, `git push` or `http`.
-- In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, OpenAI (project keys), Slack and
-  Stripe, webhook secrets, and private keys.
+- In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, GitLab, Google (API
+  keys), npm, OpenAI (project keys), Slack and Stripe, webhook secrets, and private keys.
 - What OpenCode writes with its own file tools, a shell startup file included.
 - Secrets in what you type or attach, in instruction files such as `AGENTS.md`, or in files that OpenCode writes.
 - On OpenCode 1.x: a secret in the error message of an MCP tool. On 2.x it is removed.
