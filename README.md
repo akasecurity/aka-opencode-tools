@@ -12,7 +12,10 @@ The AKA tool kits are siblings of each other, one for each coding agent. The oth
 |---|---|
 | Stops a download piped into a shell | Removes tokens and keys from the output of shell commands and MCP tools |
 | Stops a shell command that writes to a startup file of bash or zsh | |
+| Stops a command that deletes your home folder, a system folder or what others have in the shared temp folder | |
+| On macOS, stops `pkill` with an option after the pattern: it would match almost every process | |
 | Stops a known key or token in a command with `curl`, `wget`, `nc`, `ncat`, `socat` or `fetch`, or in MCP input | |
+| Copies work that git has not saved before a git command throws it away, such as `git reset --hard` | Says in the output how to get that work back |
 
 On OpenCode 2.x it also covers the calls that a script makes through the `execute` tool. If the guard cannot check a call,
 the call is blocked. With [trufflehog](https://github.com/trufflesecurity/trufflehog) installed it recognizes more kinds
@@ -45,8 +48,33 @@ The text for a named command is no longer checked, so name only commands that ne
 and interpreters are ignored on the list. It counts for the command on its own, not in a loop, with its output in a
 pipe, or with a variable set in front of it.
 
+## Work that git has not saved
+
+Before `git reset --hard`, `git checkout -- <file>`, `git restore`, `git clean -f` or a forced switch, the guard copies the
+files that would be lost into the repo itself, under `refs/aka/saved`. The command then runs as usual. Nothing is copied when
+there is nothing to lose. A copy stays for a week, the newest 50 stay longer.
+
+```bash
+git for-each-ref refs/aka/saved                                    # the copies, the newest last
+git restore --source=<copy> --worktree -- <file>                   # get a file back
+git for-each-ref --format='delete %(refname)' refs/aka/saved | git update-ref --stdin   # remove all copies
+```
+
+Not copied:
+
+- files that git ignores, such as `.env`
+- a file that git does not know yet and that `git reset --hard` overwrites
+- more than 200 MB or 2,000 files at once, or a copy that would take more than 4 seconds
+- what `git stash drop` or `git worktree remove` takes away
+- work lost by a command inside `bash -c "…"` or a script, or in a folder named through a variable set elsewhere
+- a staged version of a file whose content on disk is back at the last commit
+
+A copy keeps the content of a file, not exact permissions such as `600`. The copies stay on your computer unless you push all
+refs, as `git push --mirror` does.
+
 ## What this does not stop
 
+- A delete of a folder that the command names through a variable, or inside a script it starts.
 - A download that is run in another way than through a pipe into a shell: `bash -c "$(curl …)"`, `bash <(curl …)`,
   `curl … | python3`, or a file that is saved first and run then.
 - A key or token in a command with another program, such as `ssh`, `gh`, `git push` or `http`.
