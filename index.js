@@ -58,7 +58,12 @@ function cleanResult(result, keys, input) {
       if (r.truncatedScan) unchecked = true;
       return r.value;
     };
-    const part = (p) => { if (hasText(p)) return one(p); unchecked = true; return p; };
+    // A resource with binary data only: its address is text, the data is not checked.
+    const part = (p) => {
+      if (hasText(p)) return one(p);
+      unchecked = true;
+      return typeof p?.resource?.uri === "string" ? { ...p, resource: { ...p.resource, uri: one(p.resource.uri) } } : p;
+    };
     const fields = {};
     for (const key of keys) if (result[key] !== undefined) fields[key] = key === "content" && Array.isArray(result.content) ? result.content.map(part) : one(result[key]);
     return { fields, again: note && found && unchecked };

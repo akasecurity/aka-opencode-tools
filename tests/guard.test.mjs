@@ -154,6 +154,14 @@ for (const version of ["1.x", "2.x"]) {
     assert.match(content[2].uri, /^https:\/\/x\.test\/ \[REDACTED:GitHub token/);
   });
 
+  test(`${version}: the address of a resource that is only binary data is cleaned, the data is left alone and not called checked`, async () => {
+    const blob = { type: "resource", resource: { uri: `https://x.test/f?t=${TOKEN}`, blob: "AAAA" } };
+    const { content } = await oc.after("mcp", `t: ${TOKEN}`, blob);
+    assert.equal(content[1].resource.uri, "https://x.test/f?t=[REDACTED:GitHub token]");
+    assert.equal(content[1].resource.blob, "AAAA");
+    assert.equal(content[0].text, "t: [REDACTED:GitHub token]");
+  });
+
   for (const tool of ["shell", "mcp"]) test(`${version}: a secret in the output of ${tool} is replaced everywhere, the rest is kept`, async () => {
     const out = await oc.after(tool, `user=x\ntoken=${TOKEN}\nlast line`);
     const all = JSON.stringify(out);
