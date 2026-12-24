@@ -1,0 +1,12 @@
+{
+  "name": "aka-opencode-tools",
+  "version": "0.1.0",
+  "description": "Guards for OpenCode: stops secrets in tool calls and downloads piped into a shell",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "repository": "github:akasecurity/aka-opencode-tools",
+  "main": "index.js",
+  "files": ["index.js", "lib"],
+  "scripts": { "test": "node --test 'tests/*.test.mjs'" }
+}

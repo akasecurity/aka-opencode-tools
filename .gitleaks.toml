@@ -1,0 +1,17 @@
+# Leak rules for this repo (gitleaks >= 8.25): the default secret rules, and addresses at personal mail providers.
+# .github/workflows/gitleaks.yml runs them over the full history on every push and pull request.
+
+title = "aka-opencode-tools leak rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "personal-email"
+description = "Email address at a personal mail provider"
+regex = '''(?i)\b[a-z0-9._%+-]+@(?:gmail|googlemail|icloud|me|mac|outlook|hotmail|live|msn|yahoo|aol|gmx|proton|protonmail|pm|fastmail|hey)\.[a-z]{2,}(?:\.[a-z]{2,})?\b'''
+keywords = ["gmail", "googlemail", "icloud", "@me.", "@mac.", "outlook", "hotmail", "@live.", "@msn.", "yahoo", "@aol.", "@gmx.", "proton", "@pm.", "fastmail", "@hey."]
+
+[[allowlists]]
+description = "the detector itself"
+paths = ['''(?:^|/)\.gitleaks\.toml$''']

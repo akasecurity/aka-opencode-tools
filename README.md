@@ -1,0 +1,66 @@
+# aka-opencode-tools
+
+Guards for [OpenCode](https://opencode.ai). Not released yet.
+
+The AKA tool kits are siblings of each other, one for each coding agent. The others are for
+[Claude Code](https://github.com/akasecurity/aka-claude-tools),
+[Codex](https://github.com/akasecurity/aka-codex-tools),
+[Pi](https://github.com/akasecurity/aka-pi-tools) and
+[Antigravity](https://github.com/akasecurity/aka-agy-tools).
+
+| Before a call runs | After a call ran |
+|---|---|
+| Stops a download piped into a shell | Removes tokens and keys from the output of shell commands and MCP tools |
+| Stops a shell command that writes to a startup file of bash or zsh | |
+| Stops a known key or token in a command with `curl`, `wget`, `nc`, `ncat`, `socat` or `fetch`, or in MCP input | |
+
+On OpenCode 2.x it also covers the calls that a script makes through the `execute` tool. If the guard cannot check a call,
+the call is blocked. With [trufflehog](https://github.com/trufflesecurity/trufflehog) installed it recognizes more kinds
+of secrets before a call. When trufflehog fails on a command, the other checks still decide. OpenCode 1.x shows a warning then; 2.x has
+no way for a plugin to show one.
+
+## Install
+
+Clone this repository, then name the folder in `~/.config/opencode/opencode.json`. OpenCode 2.x:
+
+```json
+{ "plugins": ["/path/to/aka-opencode-tools"] }
+```
+
+OpenCode 1.x uses `"plugin"` instead of `"plugins"`.
+
+Then start OpenCode and ask it to run `echo "echo hello" | bash`. The answer must say "aka-opencode-tools blocked this
+call". OpenCode goes on without a plugin that it cannot find or load, so do this once after the install.
+
+Tried on OpenCode 1.18.0, 1.19.6, 2.5.1 and 2.6.7. It does not work on 1.1.4.
+
+## A message of your own is blocked?
+
+A longer text that you pass to a command (`mytool send <<'EOF' …`) is checked like a command, unless the command is
+known to only write, keep or print it. So a message that mentions `curl … | bash` is stopped. Name your tool in the
+environment of OpenCode: `export CT_TEXT_COMMANDS="mytool send, notes add"`. OpenCode 2.x runs plugins in a background
+service that keeps the environment it started with, so run `opencode service restart` after that.
+
+The text for a named command is no longer checked, so name only commands that never run what they read. Common shells
+and interpreters are ignored on the list. It counts for the command on its own, not in a loop, with its output in a
+pipe, or with a variable set in front of it.
+
+## What this does not stop
+
+- A download that is run in another way than through a pipe into a shell: `bash -c "$(curl …)"`, `bash <(curl …)`,
+  `curl … | python3`, or a file that is saved first and run then.
+- A key or token in a command with another program, such as `ssh`, `gh`, `git push` or `http`.
+- In output, secrets of other kinds than these: keys and tokens of Anthropic, AWS, GitHub, OpenAI (project keys), Slack and
+  Stripe, webhook secrets, and private keys.
+- What OpenCode writes with its own file tools, a shell startup file included.
+- Secrets in files that OpenCode reads or writes, or in what you type into the prompt.
+- On OpenCode 1.x: a secret in the error message of an MCP tool. On 2.x it is removed.
+- Output that is too large or too deeply nested to check. It is passed on as it is.
+- Tools that other plugins add, unless they come from an MCP server.
+- Secrets of a kind it does not know, and commands that hide what they do. It is a guardrail, not a sandbox. OpenCode's
+  own permission rules can ask before a command runs.
+
+## Development
+
+`npm test`. The rules come from guard-core, copied to `lib`; don't edit that copy.
+To change a rule, open an issue here.
