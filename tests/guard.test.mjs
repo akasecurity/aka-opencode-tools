@@ -2,6 +2,7 @@
 // No OpenCode, no network.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,10 +14,10 @@ const TOKEN = "gh" + "p_" + "0123456789abcdefghij0123456789ABCDEF";
 
 // Both versions behind one shape: before(tool, input) rejects when blocked; after(tool, output) gives what the model
 // gets. `tool` is "shell", "mcp" (server my-echo, tool say) or the name of another tool.
-async function load(version, dir = repo) {
+async function load(version, dir = repo, cwd = "/") {
   const plugin = (await import(pathToFileURL(join(dir, JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).main)))).default;
   if (version === "1.x") {
-    const hooks = await plugin.server({});
+    const hooks = await plugin.server({ directory: cwd });
     await hooks.config({ mcp: { "my-echo": { type: "local", command: ["x"] } } });
     const name = (tool) => ({ shell: "bash", mcp: "my-echo_say" })[tool] ?? tool;
     return {
@@ -30,15 +31,16 @@ async function load(version, dir = repo) {
   }
   const hooks = {};
   await plugin.setup({
+    location: { directory: cwd },
     tool: { hook: async (event, fn) => { hooks[event] = fn; } },
     mcp: { list: async () => ({ data: [{ name: "my-echo", status: { status: "connected" } }] }) },
   });
   const of = (tool) => tool === "mcp" ? { tool: "my-echo_say", info: { name: "say", options: { namespace: "my-echo", codemode: true } } }
     : tool === "automation_create" ? { tool, info: { name: "create", options: { namespace: "automation" } } } : { tool, info: { name: tool } };
   return {
-    before: async (tool, input) => hooks["execute.before"]({ ...of(tool), input }),
+    before: async (tool, input) => hooks["execute.before"]({ ...of(tool), id: "c", input }),
     after: async (tool, text) => {
-      const event = { ...of(tool), input: {}, status: "completed", result: { output: tool === "mcp" ? text : { output: text, exitCode: 0 }, content: [{ type: "text", text }], metadata: { exit: 0 } } };
+      const event = { ...of(tool), id: "c", input: {}, status: "completed", result: { output: tool === "mcp" ? text : { output: text, exitCode: 0 }, content: [{ type: "text", text }], metadata: { exit: 0 } } };
       await hooks["execute.after"](event);
       return event.result;
     },
@@ -131,4 +133,28 @@ test("2.x: a secret in the error of an MCP tool is replaced", async () => {
 test("the vendored guard-core is the one its lock names", () => {
   const lock = JSON.parse(readFileSync(join(repo, "lib/guard-core.lock.json"), "utf8"));
   assert.equal(createHash("sha256").update(readFileSync(join(repo, "lib/guard-core.js"))).digest("hex"), lock.sha256);
+});
+
+// A repo with a file whose change nobody saved in git.
+function unsaved() {
+  const dir = mkdtempSync(join(tmpdir(), "keep-"));
+  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd: dir, encoding: "utf8" });
+  git("init", "-q");
+  writeFileSync(join(dir, "a.txt"), "first\n");
+  git("add", "."); git("commit", "-qm", "one");
+  writeFileSync(join(dir, "a.txt"), "second\n");
+  return { dir, git, kept: () => git("show", `${git("for-each-ref", "--format=%(refname)", "refs/aka/saved").stdout.trim()}:a.txt`).stdout };
+}
+
+for (const version of ["1.x", "2.x"]) test(`${version}: unsaved git work is copied before a command throws it away, and the output says how to get it back, once`, async () => {
+  const { dir, kept } = unsaved();
+  const kit = await load(version, repo, dir);
+  await kit.before("shell", { command: "git reset --hard" });
+  assert.equal(kept(), "second\n");
+  const told = /aka-opencode-tools: .*restore --source=refs\/aka\/saved\//;
+  const seen = (out) => version === "1.x" ? out.output : out.content.map((c) => c.text).join("\n");
+  const first = seen(await kit.after("shell", "HEAD is now at 1"));
+  assert.match(first, /^HEAD is now at 1\n/);
+  assert.match(first, told);
+  assert.doesNotMatch(seen(await kit.after("shell", "HEAD is now at 1")), told);
 });
