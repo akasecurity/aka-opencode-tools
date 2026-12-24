@@ -134,9 +134,17 @@ for (const version of ["1.x", "2.x"]) {
     assert.equal(content[1], image);
   });
 
-  test(`${version}: beside a text that is too large to check neither`, async () => {
-    const { content } = await oc.after("mcp", `t: ${TOKEN}`, { type: "text", text: "a".repeat(6_000_000) });
+  test(`${version}: beside a part that is nested too deeply to check neither`, async () => {
+    let deep = "x";
+    for (let i = 0; i < 100; i++) deep = [deep];
+    const { content } = await oc.after("mcp", `t: ${TOKEN}`, { type: "text", text: "ok", _meta: { deep } });
     assert.equal(content[0].text, "t: [REDACTED:GitHub token]");
+  });
+
+  test(`${version}: a secret near the end of a very large output is replaced`, async () => {
+    const all = JSON.stringify(await oc.after("mcp", `${"line\n".repeat(1_020_000)}${TOKEN}\nend`)); // over 5,000,000 characters
+    assert.ok(!all.includes(TOKEN));
+    assert.match(all, /REDACTED[^\n"]*\\nend"/);
   });
 
   test(`${version}: a resource in the answer of an MCP tool is cleaned too, text and address`, async () => {
