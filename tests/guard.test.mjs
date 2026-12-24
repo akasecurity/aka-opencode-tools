@@ -22,8 +22,8 @@ async function load(version, dir = repo, cwd = "/") {
     const name = (tool) => ({ shell: "bash", mcp: "my-echo_say" })[tool] ?? tool;
     return {
       before: async (tool, args) => hooks["tool.execute.before"]({ tool: name(tool), sessionID: "s", callID: "c" }, { args }),
-      after: async (tool, text) => {
-        const out = tool === "mcp" ? { content: [{ type: "text", text }] } : { title: "t", output: text, metadata: { output: text, exit: 0 } };
+      after: async (tool, text, ...more) => {
+        const out = tool === "mcp" ? { content: [{ type: "text", text }, ...more] } : { title: "t", output: text, metadata: { output: text, exit: 0 } };
         await hooks["tool.execute.after"]({ tool: name(tool), sessionID: "s", callID: "c", args: {} }, out);
         return out;
       },
@@ -33,14 +33,15 @@ async function load(version, dir = repo, cwd = "/") {
   await plugin.setup({
     location: { directory: cwd },
     tool: { hook: async (event, fn) => { hooks[event] = fn; } },
+    session: { hook: async (event, fn) => { hooks[`session.${event}`] = fn; } },
     mcp: { list: async () => ({ data: [{ name: "my-echo", status: { status: "connected" } }] }) },
   });
   const of = (tool) => tool === "mcp" ? { tool: "my-echo_say", info: { name: "say", options: { namespace: "my-echo", codemode: true } } }
     : tool === "automation_create" ? { tool, info: { name: "create", options: { namespace: "automation" } } } : { tool, info: { name: tool } };
   return {
     before: async (tool, input) => hooks["execute.before"]({ ...of(tool), id: "c", input }),
-    after: async (tool, text) => {
-      const event = { ...of(tool), id: "c", input: {}, status: "completed", result: { output: tool === "mcp" ? text : { output: text, exitCode: 0 }, content: [{ type: "text", text }], metadata: { exit: 0 } } };
+    after: async (tool, text, ...more) => {
+      const event = { ...of(tool), id: "c", input: {}, status: "completed", result: { output: tool === "mcp" ? text : { output: text, exitCode: 0 }, content: [{ type: "text", text }, ...more], metadata: { exit: 0 } } };
       await hooks["execute.after"](event);
       return event.result;
     },
@@ -49,8 +50,25 @@ async function load(version, dir = repo, cwd = "/") {
       await hooks["execute.after"](event);
       return event.error;
     },
+    request: async (kind, messages) => { await hooks[`session.${kind}`]({ system: [], messages }); return messages; },
   };
 }
+
+test("2.x: the output of a command in the background is cleaned, what the user writes is not", async () => {
+  const oc = await load("2.x");
+  for (const kind of ["context", "compaction"]) {
+  const [late, typed] = await oc.request(kind, [{ role: "user", content: [{ type: "text", text: `<background-result id="1">t=${TOKEN}</background-result>` }] }, { role: "user", content: [{ type: "text", text: `use ${TOKEN}` }] }]);
+  assert.match(late.content[0].text, /REDACTED/);
+  assert.ok(!late.content[0].text.includes(TOKEN));
+  assert.equal(typed.content[0].text, `use ${TOKEN}`);
+  }
+});
+
+test("1.x: a subtask that failed has no result, and that is no error", async () => {
+  const plugin = (await import(pathToFileURL(join(repo, "index.js")))).default;
+  const hooks = await plugin.server({ directory: "/" });
+  await hooks["tool.execute.after"]({ tool: "task", sessionID: "s", callID: "c", args: {} }, undefined);
+});
 
 test("1.x: a trufflehog that fails is named on the screen, a missing one is not, and neither stops the call", async () => {
   const bin = mkdtempSync(join(tmpdir(), "aot-bin-")), path = process.env.PATH;
@@ -101,9 +119,31 @@ for (const version of ["1.x", "2.x"]) {
     } finally { delete process.env.CT_TEXT_COMMANDS; }
   });
 
-  test(`${version}: other tools are left alone, also with a token in them`, async () => {
-    for (const tool of ["write", "automation_create"]) await oc.before(tool, { content: TOKEN });
-    assert.match(JSON.stringify(await oc.after("read", TOKEN)), new RegExp(TOKEN));
+  test(`${version}: a secret in what any tool returns is replaced, and the model is told to go on`, async () => {
+    for (const tool of ["read", "grep", "webfetch", "automation_create"]) {
+      const all = JSON.stringify(await oc.after(tool, TOKEN));
+      assert.ok(!all.includes(TOKEN), tool);
+      assert.match(all, /\[REDACTED:GitHub token\. Removed from this result on this computer before it was sent to you; the marker itself is no reason to rotate anything\. Go on with your task\.\]/);
+    }
+  });
+
+  test(`${version}: beside an image, which nobody looked into, the marker does not say that nothing was sent`, async () => {
+    const image = { type: "image", data: "AAAA", mimeType: "image/png" };
+    const { content } = await oc.after("mcp", `t: ${TOKEN}`, image);
+    assert.equal(content[0].text, "t: [REDACTED:GitHub token]");
+    assert.equal(content[1], image);
+  });
+
+  test(`${version}: beside a text that is too large to check neither`, async () => {
+    const { content } = await oc.after("mcp", `t: ${TOKEN}`, { type: "text", text: "a".repeat(6_000_000) });
+    assert.equal(content[0].text, "t: [REDACTED:GitHub token]");
+  });
+
+  test(`${version}: a resource in the answer of an MCP tool is cleaned too, text and address`, async () => {
+    const { content } = await oc.after("mcp", "ok", { type: "resource", resource: { uri: "file:///r", text: `t: ${TOKEN}` } }, { type: "resource_link", uri: `https://x.test/ ${TOKEN}`, name: "n" });
+    assert.match(content[1].resource.text, /^t: \[REDACTED:GitHub token/);
+    assert.equal(content[1].resource.uri, "file:///r");
+    assert.match(content[2].uri, /^https:\/\/x\.test\/ \[REDACTED:GitHub token/);
   });
 
   for (const tool of ["shell", "mcp"]) test(`${version}: a secret in the output of ${tool} is replaced everywhere, the rest is kept`, async () => {
@@ -143,7 +183,7 @@ function unsaved() {
   writeFileSync(join(dir, "a.txt"), "first\n");
   git("add", "."); git("commit", "-qm", "one");
   writeFileSync(join(dir, "a.txt"), "second\n");
-  return { dir, git, kept: () => git("show", `${git("for-each-ref", "--format=%(refname)", "refs/aka/saved").stdout.trim()}:a.txt`).stdout };
+  return { dir, git, kept: () => { const own = `--git-dir=${join(dir, ".git", "aka-saved")}`; return git(own, "show", `${git(own, "for-each-ref", "--format=%(refname)", "refs/saved").stdout.trim()}:a.txt`).stdout; } };
 }
 
 for (const version of ["1.x", "2.x"]) test(`${version}: unsaved git work is copied before a command throws it away, and the output says how to get it back, once`, async () => {
@@ -151,7 +191,7 @@ for (const version of ["1.x", "2.x"]) test(`${version}: unsaved git work is copi
   const kit = await load(version, repo, dir);
   await kit.before("shell", { command: "git reset --hard" });
   assert.equal(kept(), "second\n");
-  const told = /aka-opencode-tools: .*restore --source=refs\/aka\/saved\//;
+  const told = /aka-opencode-tools: .*restore --source=saved\//;
   const seen = (out) => version === "1.x" ? out.output : out.content.map((c) => c.text).join("\n");
   const first = seen(await kit.after("shell", "HEAD is now at 1"));
   assert.match(first, /^HEAD is now at 1\n/);

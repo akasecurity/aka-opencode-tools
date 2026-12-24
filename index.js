@@ -42,8 +42,30 @@ function notesOn(id) {
   return notes;
 }
 
-const redact = (value) => broken ? value : core.redactValue(value).value;
-const redactContent = (content) => Array.isArray(content) ? content.map((part) => part.type === "text" ? redact(part) : part) : redact(content);
+// `input`: what the model wrote for the call. A value that is in it is no news to the model.
+const redact = (value, input) => broken ? value : core.redactValue(value, undefined, { note: true, input }).value;
+const hasText = (part) => part?.type === "text" || part?.type === "resource_link" || typeof part?.resource?.text === "string";
+
+// The cleaned fields of a result. No marker may say that the value was removed from it when a part was not checked:
+// an image, another file, or a text that is too large.
+function cleanResult(result, keys, input) {
+  if (broken) return {};
+  const pass = (note) => {
+    let found = false, unchecked = !!result.attachments?.length;
+    const one = (value) => {
+      const r = core.redactValue(value, undefined, { note, input });
+      if (r.count) found = true;
+      if (r.truncatedScan) unchecked = true;
+      return r.value;
+    };
+    const part = (p) => { if (hasText(p)) return one(p); unchecked = true; return p; };
+    const fields = {};
+    for (const key of keys) if (result[key] !== undefined) fields[key] = key === "content" && Array.isArray(result.content) ? result.content.map(part) : one(result[key]);
+    return { fields, again: note && found && unchecked };
+  };
+  const first = pass(true);
+  return (first.again ? pass(false) : first).fields;
+}
 
 export default {
   id: NAME,
@@ -60,10 +82,10 @@ export default {
         if (kind) check(kind, tool, args, { id: callID, cwd: directory, warn });
       },
       // A shell call gives { output, metadata }, an MCP call the result of the server: { content, structuredContent }.
-      "tool.execute.after": async ({ tool, callID }, out) => {
-        if (!kindOf(tool)) return;
-        for (const key of ["output", "metadata", "structuredContent"]) if (out[key] !== undefined) out[key] = redact(out[key]);
-        if (out.content !== undefined) out.content = redactContent(out.content);
+      // Every tool: a secret met by accident is as likely in a file or a search as in the output of a command.
+      "tool.execute.after": async ({ callID, args }, out) => {
+        if (!out) return; // a subtask that failed
+        Object.assign(out, cleanResult(out, ["output", "metadata", "structuredContent", "content"], args));
         for (const note of notesOn(callID)) out.output = `${out.output ?? ""}\n${note}`;
       },
     };
@@ -82,11 +104,16 @@ export default {
       if (kind) check(kind, event.tool, event.input, { id: event.id, cwd: ctx.location?.directory });
     });
     await ctx.tool.hook("execute.after", async (event) => {
-      if (!await kindOf(event)) return;
       const notes = notesOn(event.id);
-      if (event.status === "error") event.error.message = [redact(event.error.message), ...notes].join("\n");
-      else event.result = { ...event.result, output: redact(event.result.output), content: redactContent(event.result.content) };
+      if (event.status === "error") event.error.message = [redact(event.error.message, event.input), ...notes].join("\n");
+      else event.result = { ...event.result, ...cleanResult(event.result, ["output", "content"], event.input) };
       if (notes.length && event.status !== "error") event.result.content = [...(event.result.content ?? []), ...notes.map((text) => ({ type: "text", text }))];
+    });
+    // The output of a command in the background comes as a message of its own, past the hook above.
+    for (const request of ["context", "compaction"]) await ctx.session?.hook?.(request, async (event) => {
+      if (broken) return;
+      const cleanText = (text) => text.includes("<background-result") ? core.redactText(text).text : text;
+      for (const m of event.messages) m.content = typeof m.content === "string" ? cleanText(m.content) : m.content.map((p) => p.type === "text" ? { ...p, text: cleanText(p.text) } : p);
     });
   },
 };
