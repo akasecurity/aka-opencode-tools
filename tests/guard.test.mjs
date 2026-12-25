@@ -194,7 +194,13 @@ test("the vendored guard-core is the one its lock names", () => {
 // A repo with a file whose change nobody saved in git.
 function unsaved() {
   const dir = mkdtempSync(join(tmpdir(), "keep-"));
-  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd: dir, encoding: "utf8" });
+  // The settings of this computer stay out: a hook or commit signing would change the repo under test.
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args) => {
+    const r = spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...args], { cwd: dir, encoding: "utf8", env });
+    assert.equal(r.status, 0, r.stderr);
+    return r;
+  };
   git("init", "-q");
   writeFileSync(join(dir, "a.txt"), "first\n");
   git("add", "."); git("commit", "-qm", "one");
