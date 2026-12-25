@@ -1,6 +1,6 @@
 {
   "name": "aka-opencode-tools",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Guards for OpenCode: stops secrets in tool calls and downloads piped into a shell",
   "license": "MIT",
   "private": true,
