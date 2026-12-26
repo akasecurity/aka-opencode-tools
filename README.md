@@ -1,12 +1,31 @@
-# aka-opencode-tools
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="media/cover-dark.svg">
+  <img src="media/cover-light.svg" alt="aka-opencode-tools by AKA Security, guards for OpenCode. Illustration: five lanes, one for each coding agent, run under one gate labeled guards. In the OpenCode lane a van labeled curl | bash is stopped at a lowered barrier, and a vehicle labeled opencode drives on." width="100%">
+</picture>
 
-Guards for [OpenCode](https://opencode.ai).
+<p align="center">
+  <a href="#install"><b>Install</b></a> &nbsp;·&nbsp;
+  <a href="#what-it-does"><b>What it does</b></a> &nbsp;·&nbsp;
+  <a href="#what-this-does-not-stop"><b>What this does not stop</b></a> &nbsp;·&nbsp;
+  <a href="SECURITY.md"><b>Security</b></a>
+</p>
+
+<h3 align="center">Guards for OpenCode.</h3>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/github/v/tag/akasecurity/aka-opencode-tools?label=version&color=blue">
+  <img alt="license" src="https://img.shields.io/github/license/akasecurity/aka-opencode-tools?color=green">
+</p>
 
 The AKA tool kits are siblings of each other, one for each coding agent. The others are for
 [Claude Code](https://github.com/akasecurity/aka-claude-tools),
 [Codex](https://github.com/akasecurity/aka-codex-tools),
-[Pi](https://github.com/akasecurity/aka-pi-tools) and
-[Antigravity](https://github.com/akasecurity/aka-agy-tools).
+[Antigravity](https://github.com/akasecurity/aka-agy-tools) and
+[Pi](https://github.com/akasecurity/aka-pi-tools).
+
+## What it does
+
+Runs on [OpenCode](https://opencode.ai).
 
 | Before a call runs | After a call ran |
 |---|---|
